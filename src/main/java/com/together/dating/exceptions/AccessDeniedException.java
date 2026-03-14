@@ -1,0 +1,5 @@
+package com.together.dating.exceptions;
+
+public class AccessDeniedException extends RuntimeException {
+    public AccessDeniedException(String message) { super(message); }
+}
