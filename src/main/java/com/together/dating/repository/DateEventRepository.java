@@ -19,6 +19,16 @@ public interface DateEventRepository extends JpaRepository<DateEvent, Long> {
 
     List<DateEvent> findByInviterIdAndStatusOrderByCreatedAtDesc(Long inviterId, Status status);
 
+    // ── Все активные события для чат-листа (PENDING + ACCEPTED будущие) ────
+
+    @Query("""
+        SELECT d FROM DateEvent d
+        WHERE (d.inviterId = :userId OR d.receiverId = :userId)
+          AND d.status IN ('PENDING', 'ACCEPTED')
+        ORDER BY d.updatedAt DESC
+        """)
+    List<DateEvent> findActiveForChat(@Param("userId") Long userId);
+
     // ── Будущие свидания (ACCEPTED, дата >= сегодня) ─────────────────────
 
     @Query("""

@@ -92,6 +92,15 @@ public class DateEventController {
         return ResponseEntity.ok(service.getById(userId, id));
     }
 
+    // ── Чат-лист: PENDING + ACCEPTED (для страницы чатов) ────────────────
+
+    @GetMapping("/chats")
+    public ResponseEntity<List<Response>> getChats(
+            @RequestHeader("X-User-Id") Long userId
+    ) {
+        return ResponseEntity.ok(service.getActiveForChat(userId));
+    }
+
     // ── Будущие свидания (ACCEPTED, дата >= сегодня) ─────────────────────
 
     @GetMapping("/upcoming")

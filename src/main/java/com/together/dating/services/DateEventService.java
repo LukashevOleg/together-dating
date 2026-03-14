@@ -20,13 +20,15 @@ public class DateEventService {
 
     private final DateEventRepository repo;
 
-    // ── 1. Создать приглашение ────────────────────────────────────────────
+    private final ChatService chatService;
+
+    // ── Создать ───────────────────────────────────────────────────────────
 
     @Transactional
     public Response create(Long inviterId, Long partnerId, CreateRequest req) {
         if (inviterId.equals(partnerId)) throw new SelfInviteException();
 
-        DateEvent inv = DateEvent.builder()
+        DateEvent event = DateEvent.builder()
                 .inviterId(inviterId)
                 .receiverId(partnerId)
                 .ideaId(req.getIdeaId())
@@ -40,56 +42,90 @@ public class DateEventService {
                 .status(Status.PENDING)
                 .build();
 
-        return toResponse(repo.save(inv));
+        DateEvent saved = repo.save(event);
+
+        // Системное сообщение — чат открыт
+        chatService.sendSystemMessage(saved.getId(),
+                "💌 Приглашение на свидание отправлено", "CREATED");
+
+        return toResponse(saved);
     }
 
-    // ── 2a. Принять приглашение ───────────────────────────────────────────
+    // ── Принять ───────────────────────────────────────────────────────────
 
     @Transactional
-    public Response accept(Long userId, Long invitationId) {
-        DateEvent inv = getAndCheckReceiver(userId, invitationId);
-        requireStatus(inv, Status.PENDING);
-        inv.setStatus(Status.ACCEPTED);
-        return toResponse(repo.save(inv));
+    public Response accept(Long userId, Long eventId) {
+        DateEvent event = getAndCheckReceiver(userId, eventId);
+        requireStatus(event, Status.PENDING);
+        event.setStatus(Status.ACCEPTED);
+        DateEvent saved = repo.save(event);
+
+        chatService.sendSystemMessage(eventId,
+                "✅ Приглашение принято — до встречи!", "ACCEPTED");
+
+        return toResponse(saved);
     }
 
-    // ── 2b. Отклонить приглашение ─────────────────────────────────────────
+    // ── Отклонить ─────────────────────────────────────────────────────────
 
     @Transactional
-    public Response decline(Long userId, Long invitationId) {
-        DateEvent inv = getAndCheckReceiver(userId, invitationId);
-        requireStatus(inv, Status.PENDING);
-        inv.setStatus(Status.DECLINED);
-        return toResponse(repo.save(inv));
+    public Response decline(Long userId, Long eventId) {
+        DateEvent event = getAndCheckReceiver(userId, eventId);
+        requireStatus(event, Status.PENDING);
+        event.setStatus(Status.DECLINED);
+        DateEvent saved = repo.save(event);
+
+        chatService.sendSystemMessage(eventId,
+                "❌ Приглашение отклонено", "DECLINED");
+
+        return toResponse(saved);
     }
 
-    // ── 3. Редактировать приглашение (только инициатор, только PENDING) ───
+    // ── Редактировать ─────────────────────────────────────────────────────
 
     @Transactional
-    public Response update(Long userId, Long invitationId, UpdateRequest req) {
-        DateEvent inv = getAndCheckInviter(userId, invitationId);
-        requireStatus(inv, Status.PENDING);
+    public Response update(Long userId, Long eventId, UpdateRequest req) {
+        DateEvent event = getAndCheckInviter(userId, eventId);
+        requireStatus(event, Status.PENDING);
 
-        inv.setScheduledDate(req.getScheduledDate());
-        inv.setScheduledTime(req.getScheduledTime());
-        if (req.getHint() != null) inv.setHint(req.getHint());
+        event.setScheduledDate(req.getScheduledDate());
+        event.setScheduledTime(req.getScheduledTime());
+        if (req.getHint() != null) event.setHint(req.getHint());
 
-        return toResponse(repo.save(inv));
+        DateEvent saved = repo.save(event);
+
+        chatService.sendSystemMessage(eventId,
+                "✏️ Дата или время свидания изменены", "UPDATED");
+
+        return toResponse(saved);
     }
 
-    // ── 4. Отменить приглашение (инициатор) ──────────────────────────────
+    // ── Отменить ──────────────────────────────────────────────────────────
 
     @Transactional
-    public Response cancel(Long userId, Long invitationId) {
-        DateEvent inv = getAndCheckInviter(userId, invitationId);
-        if (inv.getStatus() == Status.COMPLETED || inv.getStatus() == Status.CANCELLED) {
-            throw new InvalidStatusTransitionException(inv.getStatus().name(), "CANCELLED");
+    public Response cancel(Long userId, Long eventId) {
+        DateEvent event = getAndCheckInviter(userId, eventId);
+        if (event.getStatus() == Status.COMPLETED || event.getStatus() == Status.CANCELLED) {
+            throw new InvalidStatusTransitionException(event.getStatus().name(), "CANCELLED");
         }
-        inv.setStatus(Status.CANCELLED);
-        return toResponse(repo.save(inv));
+        event.setStatus(Status.CANCELLED);
+        DateEvent saved = repo.save(event);
+
+        chatService.sendSystemMessage(eventId,
+                "🚫 Свидание отменено", "CANCELLED");
+
+        return toResponse(saved);
     }
 
-    // ── 5. Будущие свидания ───────────────────────────────────────────────
+    // ── Активные события для чат-листа (PENDING + ACCEPTED) ──────────────
+
+    @Transactional(readOnly = true)
+    public List<Response> getActiveForChat(Long userId) {
+        return repo.findActiveForChat(userId)
+                .stream().map(this::toResponse).toList();
+    }
+
+    // ── Будущие свидания ──────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<Response> getUpcoming(Long userId) {
@@ -97,7 +133,7 @@ public class DateEventService {
                 .stream().map(this::toResponse).toList();
     }
 
-    // ── 6. История прошедших свиданий ─────────────────────────────────────
+    // ── История ───────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<Response> getHistory(Long userId) {
@@ -105,7 +141,7 @@ public class DateEventService {
                 .stream().map(this::toResponse).toList();
     }
 
-    // ── 7. Входящие ожидающие приглашения ─────────────────────────────────
+    // ── Входящие PENDING ──────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<Response> getPending(Long userId) {
@@ -113,7 +149,7 @@ public class DateEventService {
                 .stream().map(this::toResponse).toList();
     }
 
-    // ── 8. Исходящие ожидающие приглашения ───────────────────────────────
+    // ── Исходящие PENDING ─────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<Response> getSent(Long userId) {
@@ -121,56 +157,56 @@ public class DateEventService {
                 .stream().map(this::toResponse).toList();
     }
 
-    // ── 9. Одно приглашение ───────────────────────────────────────────────
+    // ── По ID ─────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
-    public Response getById(Long userId, Long invitationId) {
-        DateEvent inv = repo.findById(invitationId)
-                .orElseThrow(() -> new DateEventNotFoundException(invitationId));
-        if (!inv.getInviterId().equals(userId) && !inv.getReceiverId().equals(userId)) {
+    public Response getById(Long userId, Long eventId) {
+        DateEvent event = repo.findById(eventId)
+                .orElseThrow(() -> new DateEventNotFoundException(eventId));
+        if (!event.getInviterId().equals(userId) && !event.getReceiverId().equals(userId)) {
             throw new AccessDeniedException();
         }
-        return toResponse(inv);
+        return toResponse(event);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
 
-    private DateEvent getAndCheckReceiver(Long userId, Long invitationId) {
-        DateEvent inv = repo.findById(invitationId)
-                .orElseThrow(() -> new DateEventNotFoundException(invitationId));
-        if (!inv.getReceiverId().equals(userId)) throw new AccessDeniedException();
-        return inv;
+    private DateEvent getAndCheckReceiver(Long userId, Long eventId) {
+        DateEvent event = repo.findById(eventId)
+                .orElseThrow(() -> new DateEventNotFoundException(eventId));
+        if (!event.getReceiverId().equals(userId)) throw new AccessDeniedException();
+        return event;
     }
 
-    private DateEvent getAndCheckInviter(Long userId, Long invitationId) {
-        DateEvent inv = repo.findById(invitationId)
-                .orElseThrow(() -> new DateEventNotFoundException(invitationId));
-        if (!inv.getInviterId().equals(userId)) throw new AccessDeniedException();
-        return inv;
+    private DateEvent getAndCheckInviter(Long userId, Long eventId) {
+        DateEvent event = repo.findById(eventId)
+                .orElseThrow(() -> new DateEventNotFoundException(eventId));
+        if (!event.getInviterId().equals(userId)) throw new AccessDeniedException();
+        return event;
     }
 
-    private void requireStatus(DateEvent inv, Status expected) {
-        if (inv.getStatus() != expected) {
-            throw new InvalidStatusTransitionException(inv.getStatus().name(), "operation");
+    private void requireStatus(DateEvent event, Status expected) {
+        if (event.getStatus() != expected) {
+            throw new InvalidStatusTransitionException(event.getStatus().name(), "operation");
         }
     }
 
-    private Response toResponse(DateEvent inv) {
+    public Response toResponse(DateEvent e) {
         return Response.builder()
-                .id(inv.getId())
-                .inviterId(inv.getInviterId())
-                .receiverId(inv.getReceiverId())
-                .ideaId(inv.getIdeaId())
-                .ideaTitle(inv.getIdeaTitle())
-                .ideaCategory(inv.getIdeaCategory())
-                .scheduledDate(inv.getScheduledDate())
-                .scheduledTime(inv.getScheduledTime())
-                .isSurprise(inv.getIsSurprise())
-                .hint(inv.getHint())
-                .source(inv.getSource())
-                .status(inv.getStatus())
-                .createdAt(inv.getCreatedAt())
-                .updatedAt(inv.getUpdatedAt())
+                .id(e.getId())
+                .inviterId(e.getInviterId())
+                .receiverId(e.getReceiverId())
+                .ideaId(e.getIdeaId())
+                .ideaTitle(e.getIdeaTitle())
+                .ideaCategory(e.getIdeaCategory())
+                .scheduledDate(e.getScheduledDate())
+                .scheduledTime(e.getScheduledTime())
+                .isSurprise(e.getIsSurprise())
+                .hint(e.getHint())
+                .source(e.getSource())
+                .status(e.getStatus())
+                .createdAt(e.getCreatedAt())
+                .updatedAt(e.getUpdatedAt())
                 .build();
     }
 }
