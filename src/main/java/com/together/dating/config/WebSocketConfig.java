@@ -1,36 +1,33 @@
 package com.together.dating.config;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.*;
 
-/**
- * WebSocket / STOMP конфигурация.
- *
- * Клиент:
- *   1. Подключается к  ws://host/ws  (или  http://host/ws  через SockJS)
- *   2. Подписывается на  /topic/chat/{eventId}  — получает новые сообщения
- *   3. Отправляет сообщения на  /app/chat/{eventId}/send
- *   4. Для авторизации передаёт JWT в STOMP-заголовке Authorization при CONNECT
- */
 @Configuration
 @EnableWebSocketMessageBroker
+@RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-    /** Эндпоинт для установки WS-соединения */
+    private final WebSocketAuthInterceptor authInterceptor;
+
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("*")   // продакшн: укажи конкретные домены
-                .withSockJS();                    // SockJS fallback
+                .setAllowedOriginPatterns("*")
+                .withSockJS();
     }
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        // Топики для broadcast-рассылки клиентам
-        registry.enableSimpleBroker("/topic");
-
-        // Префикс для @MessageMapping методов
+        registry.enableSimpleBroker("/topic", "/queue");
         registry.setApplicationDestinationPrefixes("/app");
+    }
+
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(authInterceptor);
     }
 }

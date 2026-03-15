@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "date_event")
-@Getter @Setter @Builder
+@Getter @Setter @Builder @ToString
 @NoArgsConstructor @AllArgsConstructor
 public class DateEvent {
 

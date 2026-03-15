@@ -123,6 +123,35 @@ public class ChatService {
         return messageRepo.countUnread(eventId, userId);
     }
 
+    /** Редактировать своё сообщение — сохраняем в БД и рассылаем через WS */
+    public Response editMessage(Long userId, Long messageId) {
+        // Найдём сообщение
+        ChatMessage msg = messageRepo.findById(messageId)
+                .orElseThrow(() -> new RuntimeException("Message not found: " + messageId));
+        // Проверим доступ к чату
+        getEventAndCheckAccess(userId, msg.getDateEventId());
+        // Только автор может редактировать
+        if (!msg.getSenderId().equals(userId)) {
+            throw new AccessDeniedException();
+        }
+        return toResponse(msg); // возвращаем для получения dateEventId
+    }
+
+    public Response editMessage(Long userId, Long messageId, String newContent) {
+        ChatMessage msg = messageRepo.findById(messageId)
+                .orElseThrow(() -> new RuntimeException("Message not found: " + messageId));
+        getEventAndCheckAccess(userId, msg.getDateEventId());
+        if (!msg.getSenderId().equals(userId)) {
+            throw new AccessDeniedException();
+        }
+        msg.setContent(newContent);
+        msg.setEdited(true);
+        Response response = toResponse(messageRepo.save(msg));
+        // Рассылаем обновлённое сообщение всем в топик
+        broker.convertAndSend(topic(msg.getDateEventId()), response);
+        return response;
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────
 
     private DateEvent getEventAndCheckAccess(Long userId, Long eventId) {
@@ -142,6 +171,7 @@ public class ChatService {
                 .content(m.getContent())
                 .type(m.getType())
                 .isRead(m.getIsRead())
+                .edited(m.getEdited() != null && m.getEdited())
                 .createdAt(m.getCreatedAt())
                 .build();
     }

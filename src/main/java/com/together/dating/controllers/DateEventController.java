@@ -50,8 +50,16 @@ public class DateEventController {
         return ResponseEntity.ok(service.accept(userId, id));
     }
 
-    // ── Отклонить ─────────────────────────────────────────────────────────
+    // ── Отменить ──────────────────────────────────────────────────────────
+    @PostMapping("/invitations/{id}/cancel")
+    public ResponseEntity<Response> cancel(
+            @RequestHeader("X-User-Id") Long userId,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(service.cancel(userId, id));
+    }
 
+    // ── Отклонить ─────────────────────────────────────────────────────────
     @PostMapping("/invitations/{id}/decline")
     public ResponseEntity<Response> decline(
             @RequestHeader("X-User-Id") Long userId,
@@ -72,18 +80,8 @@ public class DateEventController {
         return ResponseEntity.ok(service.update(userId, id, req));
     }
 
-    // ── Отменить ──────────────────────────────────────────────────────────
-
-    @DeleteMapping("/invitations/{id}")
-    public ResponseEntity<Response> cancel(
-            @RequestHeader("X-User-Id") Long userId,
-            @PathVariable Long id
-    ) {
-        return ResponseEntity.ok(service.cancel(userId, id));
-    }
 
     // ── Одно приглашение ──────────────────────────────────────────────────
-
     @GetMapping("/invitations/{id}")
     public ResponseEntity<Response> getById(
             @RequestHeader("X-User-Id") Long userId,
@@ -92,17 +90,15 @@ public class DateEventController {
         return ResponseEntity.ok(service.getById(userId, id));
     }
 
-    // ── Чат-лист: PENDING + ACCEPTED (для страницы чатов) ────────────────
-
     @GetMapping("/chats")
     public ResponseEntity<List<Response>> getChats(
             @RequestHeader("X-User-Id") Long userId
     ) {
-        return ResponseEntity.ok(service.getActiveForChat(userId));
+        return ResponseEntity.ok(service.getAllChatsChat(userId));
     }
 
-    // ── Будущие свидания (ACCEPTED, дата >= сегодня) ─────────────────────
 
+    // ── Будущие свидания (ACCEPTED, дата >= сегодня) ─────────────────────
     @GetMapping("/upcoming")
     public ResponseEntity<List<Response>> upcoming(
             @RequestHeader("X-User-Id") Long userId
@@ -110,8 +106,8 @@ public class DateEventController {
         return ResponseEntity.ok(service.getUpcoming(userId));
     }
 
-    // ── История (прошедшие / завершённые) ─────────────────────────────────
 
+    // ── История (прошедшие / завершённые) ─────────────────────────────────
     @GetMapping("/history")
     public ResponseEntity<List<Response>> history(
             @RequestHeader("X-User-Id") Long userId
@@ -119,8 +115,8 @@ public class DateEventController {
         return ResponseEntity.ok(service.getHistory(userId));
     }
 
-    // ── Входящие ожидающие приглашения ────────────────────────────────────
 
+    // ── Входящие ожидающие приглашения ────────────────────────────────────
     @GetMapping("/invitations/pending")
     public ResponseEntity<List<Response>> pending(
             @RequestHeader("X-User-Id") Long userId

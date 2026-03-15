@@ -40,6 +40,10 @@ public class ChatMessage {
     @Column(nullable = false)
     private Boolean isRead;
 
+    @Column
+    @Builder.Default
+    private Boolean edited = false;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 

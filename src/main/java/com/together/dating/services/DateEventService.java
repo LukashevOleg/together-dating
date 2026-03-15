@@ -7,6 +7,7 @@ import com.together.dating.exceptions.DatingException.*;
 import com.together.dating.repository.DateEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +19,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DateEventService {
 
-    private final DateEventRepository repo;
+    private final DateEventRepository      repo;
+    private final SimpMessagingTemplate broker;
 
     private final ChatService chatService;
 
@@ -48,7 +50,11 @@ public class DateEventService {
         chatService.sendSystemMessage(saved.getId(),
                 "💌 Приглашение на свидание отправлено", "CREATED");
 
-        return toResponse(saved);
+        // Уведомление получателю по персональному каналу — новый чат появится сразу
+        Response response = toResponse(saved);
+        broker.convertAndSend("/topic/user/" + partnerId, response);
+
+        return response;
     }
 
     // ── Принять ───────────────────────────────────────────────────────────
@@ -56,6 +62,7 @@ public class DateEventService {
     @Transactional
     public Response accept(Long userId, Long eventId) {
         DateEvent event = getAndCheckReceiver(userId, eventId);
+        System.out.println(event);
         requireStatus(event, Status.PENDING);
         event.setStatus(Status.ACCEPTED);
         DateEvent saved = repo.save(event);
@@ -78,7 +85,10 @@ public class DateEventService {
         chatService.sendSystemMessage(eventId,
                 "❌ Приглашение отклонено", "DECLINED");
 
-        return toResponse(saved);
+        // Уведомляем отправителя — приглашение отклонено
+        Response response = toResponse(saved);
+        broker.convertAndSend("/topic/user/" + event.getInviterId(), response);
+        return response;
     }
 
     // ── Редактировать ─────────────────────────────────────────────────────
@@ -114,14 +124,15 @@ public class DateEventService {
         chatService.sendSystemMessage(eventId,
                 "🚫 Свидание отменено", "CANCELLED");
 
-        return toResponse(saved);
+        // Уведомляем получателя — свидание отменено
+        Response response = toResponse(saved);
+        broker.convertAndSend("/topic/user/" + event.getReceiverId(), response);
+        return response;
     }
 
-    // ── Активные события для чат-листа (PENDING + ACCEPTED) ──────────────
-
     @Transactional(readOnly = true)
-    public List<Response> getActiveForChat(Long userId) {
-        return repo.findActiveForChat(userId)
+    public List<Response> getAllChatsChat(Long userId) {
+        return repo.findAllForUser(userId)
                 .stream().map(this::toResponse).toList();
     }
 

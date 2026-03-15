@@ -33,6 +33,20 @@ public class ChatRestController {
     }
 
     /**
+     * PATCH /api/dates/{eventId}/chat/messages/{messageId}
+     * Редактировать своё сообщение. Обновление рассылается через WS всем участникам.
+     */
+    @PatchMapping("/messages/{messageId}")
+    public ResponseEntity<Response> editMessage(
+            @RequestHeader("X-User-Id") Long userId,
+            @PathVariable Long eventId,
+            @PathVariable Long messageId,
+            @RequestBody EditRequest req) {
+        return ResponseEntity.ok(chatService.editMessage(userId, messageId, req.getContent()));
+    }
+
+
+    /**
      * GET /api/dates/{eventId}/chat/messages?page=0&size=30
      * Постраничная загрузка — для infinite scroll (загрузка старых сообщений).
      */

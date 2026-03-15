@@ -29,7 +29,16 @@ public class ChatMessageDto {
         private String      content;
         private MessageType type;
         private Boolean     isRead;
+        private Boolean     edited;
         private LocalDateTime createdAt;
+    }
+
+    // ── Запрос редактирования ──────────────────────────────────────────────
+
+    @Data
+    public static class EditRequest {
+        @NotBlank @Size(max = 4000)
+        private String content;
     }
 
     // ── Системное событие (статус изменился) ─────────────────────────────
